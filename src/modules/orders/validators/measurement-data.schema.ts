@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 const SoftValidationSchema = z.object({
-    messages: z.array(z.string()).optional(),
+    // 3DLOOK returns an array, or an empty string when there are no warnings
+    messages: z.union([z.array(z.string()), z.string()]).optional(),
 })
 
 const VolumeParamsSchema = z.object({

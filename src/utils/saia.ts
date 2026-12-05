@@ -10,12 +10,13 @@ import {
 
 import { HttpError } from './error'
 import logger from './logger'
-import { setupSaiaMock } from "./setup-saia-mock";
+import { setupSaiaMock } from './setup-saia-mock'
 
 export interface CreatePersonRequest {
     gender: 'male' | 'female'
     height: number
-    weight: string
+    /** kg, as a number (3DLOOK documents `weight` as a float) */
+    weight: number
     front_image: string
     side_image: string
 }
@@ -63,7 +64,10 @@ class SAIA {
 
     async createPerson(data: CreatePersonRequest): Promise<{ task_set_id: string }> {
         try {
-            const resp = await this.client.post('/persons/', data)
+            // 3DLOOK documents every person request with `measurements_type=all`
+            const resp = await this.client.post('/persons/', data, {
+                params: { measurements_type: 'all' },
+            })
 
             const taskSetUrl = resp.data.task_set_url
             const taskSetId = /\/queue\/(.*)\//g.exec(taskSetUrl)?.[1]!
@@ -92,7 +96,12 @@ class SAIA {
         }
     }
 
-    async checkQueueStatus(id: string, delay: number = 2000): Promise<GetPersonResponse> {
+    async checkQueueStatus(
+        id: string,
+        delay: number = 4000,
+        timeoutMs: number = 120_000
+    ): Promise<GetPersonResponse> {
+        const startedAt = Date.now()
         const isTaskSet = (
             resp: GetTaskSetResponse | GetPersonResponse
         ): resp is GetTaskSetResponse => {
@@ -101,6 +110,10 @@ class SAIA {
 
         return new Promise((resolve, reject) => {
             const timer = setInterval(async () => {
+                if (Date.now() - startedAt > timeoutMs) {
+                    clearInterval(timer)
+                    return reject(new HttpError(504, '3DLOOK did not finish processing in time'))
+                }
                 try {
                     const resp = await this.getTaskSet(id)
 
@@ -159,6 +172,27 @@ class SAIA {
                 })
         })
     }
+}
+
+/**
+ * Collects 3DLOOK soft-validation messages (e.g. "Keep your head straight")
+ * from the front and side results. 3DLOOK returns `messages` either as an
+ * array or as a string (empty when there is nothing to report).
+ */
+export function softValidationMessages(person: {
+    front_params?: { soft_validation?: { messages?: unknown } }
+    side_params?: { soft_validation?: { messages?: unknown } }
+}): string[] {
+    const pick = (v?: { messages?: unknown }): string[] => {
+        const m = v?.messages
+        if (Array.isArray(m)) return m.map(String).filter((x) => x.trim() !== '')
+        if (typeof m === 'string' && m.trim() !== '') return [m.trim()]
+        return []
+    }
+    return [
+        ...pick(person.front_params?.soft_validation),
+        ...pick(person.side_params?.soft_validation),
+    ]
 }
 
 export const saia = Object.freeze(new SAIA())

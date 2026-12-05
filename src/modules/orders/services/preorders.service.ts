@@ -2,13 +2,14 @@ import { In, Repository } from 'typeorm'
 
 import { AppDataSource } from '../../../database/data-source'
 import { HttpError } from '../../../utils/error'
-import { saia } from '../../../utils/saia'
-// import { urlToBase64 } from '../../../utils/url-to-base64'
+import logger from '../../../utils/logger'
+import { saia, softValidationMessages } from '../../../utils/saia'
 import { Item } from '../../items/entities/item'
 import { Preorder } from '../entities/preorder'
 import { MeasurementData } from '../interfaces/measurement-data'
-import { MeasurePreorderDTO } from '../validators/measure‑preorder.schema'
 import { UpdatePreorderDTO } from '../validators/update‑preorder.schema'
+
+import { applyMeasurementEdits } from './measurement-edits'
 
 export class PreorderService {
     private readonly preorderRepo: Repository<Preorder>
@@ -43,48 +44,77 @@ export class PreorderService {
         })
     }
 
+    async findByIdOrFail(id: string): Promise<Preorder> {
+        const preorder = await this.findById(id)
+        if (!preorder) {
+            throw new HttpError(404, 'Preorder not found')
+        }
+        return preorder
+    }
+
     async update(preorder: Preorder, data: UpdatePreorderDTO): Promise<Preorder> {
         preorder.gender = data.gender
         preorder.height = data.height
         preorder.weight = data.weight
         preorder.frontImage = data.frontImage
         preorder.sideImage = data.sideImage
-        preorder.measurementData = data.measurementData as unknown as MeasurementData
+
+        // Measurements only ever come from 3DLOOK. A customer may adjust existing
+        // values, and each adjustment is logged; the raw scan is never touched.
+        if (data.measurementData && preorder.measurementData) {
+            const { data: edited, edits } = applyMeasurementEdits(
+                preorder.measurementData,
+                data.measurementData
+            )
+            preorder.measurementData = edited
+            preorder.measurementEdits = [...(preorder.measurementEdits ?? []), ...edits]
+        }
 
         return this.preorderRepo.save(preorder)
     }
 
-    async measure(data: MeasurePreorderDTO): Promise<Preorder> {
-        const { gender, height, weight, frontImage, sideImage } = data
-        if (!frontImage || !sideImage) {
-            throw new HttpError(400, 'Image URLs not set on preorder')
+    async measure(preorder: Preorder): Promise<Preorder> {
+        const { gender, height, weight, frontImage, sideImage } = preorder
+        if (!gender || !height || weight == null || !frontImage || !sideImage) {
+            throw new HttpError(400, 'Gender, height, weight and both photos are required')
         }
 
+        let person: MeasurementData
         try {
-            // Images already received as Base64 from the frontend!
-            // const frontBase64 = await urlToBase64(frontImageUrl)
-            // const sideBase64 = await urlToBase64(sideImageUrl)
             const result = await saia.createPerson({
-                gender: gender,
-                height: height,
-                weight: weight?.toFixed(1),
+                gender,
+                height,
+                weight: Math.round(weight * 10) / 10,
                 front_image: frontImage,
                 side_image: sideImage,
             })
 
-            const taskSetId = result.task_set_id
-
-            data.measurementData = await saia.getQueueResults(taskSetId)
-
-            return this.preorderRepo.save(data)
-        } catch (err: any) {
-            if (err.status === 422)
+            person = await saia.getQueueResults(result.task_set_id)
+        } catch (err: unknown) {
+            const e = err as { status?: number; response?: { status?: number }; message?: string }
+            const status = e.status ?? e.response?.status
+            if (status === 422)
                 throw new HttpError(422, 'One or both of the taken photos could not be processed.')
 
-            throw new HttpError(
-                err.response?.status ?? 502,
-                `3DLOOK integration failed: ${err.message}`
-            )
+            throw new HttpError(status ?? 502, `3DLOOK integration failed: ${e.message}`)
         }
+
+        // 3DLOOK flags photos it measured but considers unreliable (head tilt,
+        // hands position, partial body). Those results must not reach the factory.
+        const warnings = softValidationMessages(person)
+        if (warnings.length > 0) {
+            logger.warn('3DLOOK soft validation rejected scan', {
+                preorderId: preorder.id,
+                personId: person.id,
+                warnings,
+            })
+            throw new HttpError(422, `Please retake your photos: ${warnings.join('; ')}`)
+        }
+
+        preorder.rawMeasurementData = person
+        preorder.measurementData = structuredClone(person)
+        preorder.measurementEdits = []
+
+        return this.preorderRepo.save(preorder)
     }
 }
