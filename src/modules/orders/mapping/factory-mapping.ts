@@ -7,10 +7,10 @@ import { MeasurementData } from '../interfaces/measurement-data'
  * factory booking sheet (templates/order.xlsx, sheet BOOKING, column N = NET
  * body measurements). Every value is a body measurement in cm.
  *
- * The field choices below are UNCHANGED from the original export. Rows marked
- * `review` are known not to match the validation study's tape definitions and
- * are waiting on the factory's definitions before they are changed:
- * see the SuitUp measurement pipeline audit (Dec 2026), findings F1 to F5, F14.
+ * The factory's order-form guide refers to a separate measurement guide that
+ * SuitUp does not have, so rows marked `review` use standard tailoring
+ * definitions as a working assumption (approved Dec 2026) until the tailor
+ * confirms them. See the SuitUp measurement pipeline audit, findings F1 to F5, F14.
  */
 export interface FactoryCell {
     cell: string
@@ -31,9 +31,9 @@ export const FACTORY_MAP: readonly FactoryCell[] = [
     {
         cell: 'N13',
         label: 'Stomach',
-        source: 'volume_params.waist',
-        get: (m) => m.volume_params.waist,
-        review: 'Tape protocol measures the most protruding part of the belly; 3DLOOK abdomen may match better (F14)',
+        source: 'volume_params.abdomen',
+        get: (m) => m.volume_params.abdomen,
+        review: 'Working definition (factory guide has none): girth at the fullest part of the belly',
     },
     {
         cell: 'N14',
@@ -64,7 +64,7 @@ export const FACTORY_MAP: readonly FactoryCell[] = [
         label: 'Back length',
         source: 'front_params.new_jacket_length',
         get: (m) => m.front_params.new_jacket_length,
-        review: 'Garment length, not a body measurement; tape protocol measures nape to waist (+28 cm bias in study) (F2)',
+        review: 'Working definition: jacket back length (garment length from nape to hem). The study tape measured nape to waist, which is a different measurement',
     },
     {
         cell: 'N19',
@@ -83,15 +83,15 @@ export const FACTORY_MAP: readonly FactoryCell[] = [
         label: 'Neck',
         source: 'volume_params.neck',
         get: (m) => m.volume_params.neck,
-        review: 'Confirm against 3DLOOK neck_girth (F14)',
+        review: 'Working definition: girth at the base of the neck, where the jacket collar sits',
     },
     // Pants
     {
         cell: 'N27',
         label: 'Pants waist',
-        source: 'volume_params.high_hips',
-        get: (m) => m.volume_params.high_hips,
-        review: 'Hip girth used for trouser waist (+14 cm bias in study) (F3)',
+        source: 'volume_params.waist',
+        get: (m) => m.volume_params.waist,
+        review: 'Working definition: girth where the trousers sit, at the natural waist',
     },
     {
         cell: 'N28',
@@ -108,23 +108,23 @@ export const FACTORY_MAP: readonly FactoryCell[] = [
     {
         cell: 'N30',
         label: 'U-crotch',
-        source: 'front_params.crotch_length',
-        get: (m) => m.front_params.crotch_length,
-        review: 'Factory U-crotch is often the full front-to-back rise (total_crotch_length) (F5)',
+        source: 'front_params.total_crotch_length',
+        get: (m) => m.front_params.total_crotch_length,
+        review: 'Working definition: full rise from front waistband through the crotch to back waistband',
     },
     {
         cell: 'N31',
         label: 'Pants length (L)',
         source: 'front_params.outseam',
         get: (m) => m.front_params.outseam,
-        review: 'Outseam runs to the floor; tape protocol stops at the ankle (F4)',
+        review: 'Working definition: outseam from the waist to the floor, barefoot. The study tape stopped at the ankle',
     },
     {
         cell: 'N32',
         label: 'Pants length (R)',
         source: 'front_params.outseam',
         get: (m) => m.front_params.outseam,
-        review: 'Outseam runs to the floor; tape protocol stops at the ankle (F4)',
+        review: 'Working definition: outseam from the waist to the floor, barefoot. The study tape stopped at the ankle',
     },
     { cell: 'N33', label: 'Knee', source: 'volume_params.knee', get: (m) => m.volume_params.knee },
     {
@@ -143,15 +143,15 @@ export const FACTORY_MAP: readonly FactoryCell[] = [
     {
         cell: 'N38',
         label: 'Waistcoat stomach',
-        source: 'volume_params.waist',
-        get: (m) => m.volume_params.waist,
+        source: 'volume_params.abdomen',
+        get: (m) => m.volume_params.abdomen,
     },
     {
         cell: 'N39',
         label: 'Waistcoat back length',
-        source: 'front_params.jacket_length',
-        get: (m) => m.front_params.jacket_length,
-        review: 'Jacket garment length used for waistcoat (+32 cm bias in study) (F1)',
+        source: 'front_params.nape_to_waist_centre_back',
+        get: (m) => m.front_params.nape_to_waist_centre_back,
+        review: 'Working definition: nape down the centre back to the natural waist',
     },
 ] as const
 
@@ -170,14 +170,14 @@ const PLAUSIBLE_CM: Record<string, [number, number]> = {
     'Pants waist': [50, 170],
     'Hips (seat)': [60, 170],
     Thigh: [30, 90],
-    'U-crotch': [15, 110],
+    'U-crotch': [45, 120],
     'Pants length (L)': [70, 145],
     'Pants length (R)': [70, 145],
     Knee: [25, 60],
     'Calf / bottom': [20, 60],
     'Waistcoat chest': [60, 170],
     'Waistcoat stomach': [50, 170],
-    'Waistcoat back length': [30, 100],
+    'Waistcoat back length': [30, 75],
 }
 
 /**

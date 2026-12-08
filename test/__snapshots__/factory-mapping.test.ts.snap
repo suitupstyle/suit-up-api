@@ -3,7 +3,7 @@
 exports[`factory mapping > reads each cell from the intended 3DLOOK field (golden test) 1`] = `
 {
   "N12": "volume_params.chest",
-  "N13": "volume_params.waist",
+  "N13": "volume_params.abdomen",
   "N14": "volume_params.low_hips",
   "N15": "volume_params.bicep",
   "N16": "front_params.sleeve_length",
@@ -12,16 +12,16 @@ exports[`factory mapping > reads each cell from the intended 3DLOOK field (golde
   "N19": "front_params.shoulders",
   "N23": "volume_params.wrist",
   "N24": "volume_params.neck",
-  "N27": "volume_params.high_hips",
+  "N27": "volume_params.waist",
   "N28": "volume_params.low_hips",
   "N29": "volume_params.thigh",
-  "N30": "front_params.crotch_length",
+  "N30": "front_params.total_crotch_length",
   "N31": "front_params.outseam",
   "N32": "front_params.outseam",
   "N33": "volume_params.knee",
   "N34": "volume_params.calf",
   "N37": "volume_params.chest",
-  "N38": "volume_params.waist",
-  "N39": "front_params.jacket_length",
+  "N38": "volume_params.abdomen",
+  "N39": "front_params.nape_to_waist_centre_back",
 }
 `;
