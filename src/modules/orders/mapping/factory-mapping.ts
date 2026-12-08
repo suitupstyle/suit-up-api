@@ -186,6 +186,50 @@ const PLAUSIBLE_CM: Record<string, [number, number]> = {
  * broken scan cannot silently reach the factory as a blank or a wrong-unit cell.
  */
 export function toFactoryCells(m: MeasurementData, sheetName: string): ExcelCellUpdate[] {
+    const grade = shoulderSlopeGrade(m.front_params.shoulder_slope)
+    return [
+        ...measurementCells(m, sheetName),
+        { sheetName, cellAddress: SHOULDER_SLOPE_CELLS.left, value: grade },
+        { sheetName, cellAddress: SHOULDER_SLOPE_CELLS.right, value: grade },
+    ]
+}
+
+/** BODY POSTURE > SHOULDER SLOPE dropdowns (template list AA373:AA379, options A to G). */
+export const SHOULDER_SLOPE_CELLS = { left: 'E45', right: 'H45' } as const
+
+/**
+ * Working assumption (Dec 2026), to be confirmed with the tailor: the factory
+ * grades shoulder slope A (squarest) to G (most sloping) with its own gauge,
+ * and D is a normal shoulder of about 20 degrees. Each grade is 3 degrees wide.
+ * 3DLOOK returns one angle in degrees, so both shoulders get the same grade.
+ */
+export const SHOULDER_SLOPE_UPPER_BOUNDS: readonly [string, number][] = [
+    ['A', 12.5],
+    ['B', 15.5],
+    ['C', 18.5],
+    ['D', 21.5],
+    ['E', 24.5],
+    ['F', 27.5],
+    ['G', Infinity],
+]
+
+export function shoulderSlopeGrade(degrees: unknown): string {
+    if (typeof degrees !== 'number' || !Number.isFinite(degrees)) {
+        throw new HttpError(
+            422,
+            'Missing 3DLOOK value for Shoulder slope (front_params.shoulder_slope)'
+        )
+    }
+    if (degrees < 5 || degrees > 40) {
+        throw new HttpError(
+            422,
+            `Shoulder slope = ${degrees} degrees is outside the plausible range 5-40 degrees (front_params.shoulder_slope)`
+        )
+    }
+    return SHOULDER_SLOPE_UPPER_BOUNDS.find(([, upper]) => degrees < upper)![0]
+}
+
+function measurementCells(m: MeasurementData, sheetName: string): ExcelCellUpdate[] {
     return FACTORY_MAP.map(({ cell, label, source, get }) => {
         const value = get(m)
         if (typeof value !== 'number' || !Number.isFinite(value)) {

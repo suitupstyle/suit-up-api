@@ -18,7 +18,7 @@ describe('factory booking sheet', () => {
         await wb.xlsx.load(buffer as unknown as ArrayBuffer)
         const ws = wb.getWorksheet('BOOKING')!
         for (const u of updates) expect(ws.getCell(u.cellAddress).value).toBe(u.value)
-        for (const u of updates) {
+        for (const u of updates.filter((c) => c.cellAddress.startsWith('N'))) {
             const finish = u.cellAddress.replace('N', 'Q')
             expect(ws.getCell(finish).value ?? null, finish).toBeNull()
         }

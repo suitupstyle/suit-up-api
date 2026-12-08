@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { FACTORY_MAP, toFactoryCells } from '../src/modules/orders/mapping/factory-mapping'
+import {
+    FACTORY_MAP,
+    shoulderSlopeGrade,
+    toFactoryCells,
+} from '../src/modules/orders/mapping/factory-mapping'
 import { examplePerson } from './fixtures'
 
 const cellsOf = (m = examplePerson()) =>
@@ -31,6 +35,8 @@ describe('factory mapping', () => {
             'N37',
             'N38',
             'N39',
+            'E45',
+            'H45',
         ])
         expect(new Set(cells).size).toBe(cells.length)
     })
@@ -84,5 +90,23 @@ describe('factory mapping', () => {
     it('flags every mapping row that still waits on the factory', () => {
         const review = FACTORY_MAP.filter((r) => r.review).map((r) => r.cell)
         expect(review).toEqual(['N13', 'N18', 'N24', 'N27', 'N30', 'N31', 'N32', 'N39'])
+    })
+
+    it('grades shoulder slope A (square) to G (sloping) on both shoulders', () => {
+        expect(shoulderSlopeGrade(10)).toBe('A')
+        expect(shoulderSlopeGrade(12.5)).toBe('B')
+        expect(shoulderSlopeGrade(20)).toBe('D')
+        expect(shoulderSlopeGrade(22.8)).toBe('E')
+        expect(shoulderSlopeGrade(30)).toBe('G')
+        const cells = cellsOf()
+        expect(cells.E45).toBe('E')
+        expect(cells.H45).toBe('E')
+    })
+
+    it('rejects a missing or implausible shoulder slope', () => {
+        expect(() => shoulderSlopeGrade(undefined)).toThrow(
+            /Missing 3DLOOK value for Shoulder slope/
+        )
+        expect(() => shoulderSlopeGrade(55)).toThrow(/plausible range/)
     })
 })
