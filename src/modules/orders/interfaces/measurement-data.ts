@@ -93,5 +93,14 @@ export interface SideParams {
 }
 
 export interface SoftValidation {
-    messages: string[]
+    /** 3DLOOK returns an array, or a string that is empty when there are no warnings */
+    messages: string[] | string
+}
+
+/** One change a customer made to a scanned value before ordering */
+export interface MeasurementEdit {
+    path: string
+    from: number | null
+    to: number
+    at: string
 }

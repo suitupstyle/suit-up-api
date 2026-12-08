@@ -11,6 +11,7 @@ import { Customer } from '../../customers/entities/customer'
 import { Item } from '../../items/entities/item'
 import { Order } from '../entities/order'
 import { Preorder } from '../entities/preorder'
+import { toFactoryCells } from '../mapping/factory-mapping'
 import { excelQueue } from '../queues/excel.queue'
 import { CreateOrderDTO } from '../validators/create‑order.schema'
 
@@ -64,6 +65,13 @@ export class OrderService {
             throw new HttpError(404, 'Preorder not found')
         }
 
+        if (!preorder.measurementData) {
+            throw new HttpError(422, 'Preorder has no measurements yet')
+        }
+        // Check every factory value now, before the customer pays, rather than
+        // failing silently when the booking sheet is generated after payment.
+        toFactoryCells(preorder.measurementData, 'BOOKING')
+
         const itemIds = preorder.items.map((i) => i.id)
         const items = await this.itemRepo.find({ where: { id: In(itemIds) } })
         if (items.length !== itemIds.length) {
@@ -86,7 +94,10 @@ export class OrderService {
             })
             if (authError || !authData?.user?.id) {
                 logger.error('Supabase Auth createUser error', { authError })
-                throw new HttpError(502, `Failed to create customer auth account: ${authError?.message ?? 'unknown error'}`)
+                throw new HttpError(
+                    502,
+                    `Failed to create customer auth account: ${authError?.message ?? 'unknown error'}`
+                )
             }
 
             try {
@@ -98,7 +109,10 @@ export class OrderService {
                 await this.customerRepo.save(customer)
             } catch (err: any) {
                 logger.error('Customer DB save error', { err })
-                throw new HttpError(500, 'Customer was created in Auth but could not be saved to the database')
+                throw new HttpError(
+                    500,
+                    'Customer was created in Auth but could not be saved to the database'
+                )
             }
         }
 
@@ -116,6 +130,8 @@ export class OrderService {
                     fabric: jacketFabric ?? 'DBK053A',
                 },
                 measurementData: preorder.measurementData,
+                rawMeasurementData: preorder.rawMeasurementData ?? null,
+                measurementEdits: preorder.measurementEdits ?? null,
                 pricingData: {
                     currency: 'USD',
                     price: items.reduce<number>((sum, item) => sum + item.price, 0) * orderQuantity,
@@ -175,29 +191,7 @@ export class OrderService {
                 { sheetName, cellAddress: 'D12', value: j.book },
                 { sheetName, cellAddress: 'D13', value: j.fabric },
 
-                { sheetName, cellAddress: 'N12', value: m.volume_params.chest },
-                { sheetName, cellAddress: 'N13', value: m.volume_params.waist },
-                { sheetName, cellAddress: 'N14', value: m.volume_params.low_hips },
-                { sheetName, cellAddress: 'N15', value: m.volume_params.bicep },
-                { sheetName, cellAddress: 'N16', value: m.front_params.sleeve_length },
-                { sheetName, cellAddress: 'N17', value: m.front_params.sleeve_length },
-                { sheetName, cellAddress: 'N18', value: m.front_params.new_jacket_length },
-                { sheetName, cellAddress: 'N19', value: m.front_params.shoulders },
-                { sheetName, cellAddress: 'N23', value: m.volume_params.wrist },
-                { sheetName, cellAddress: 'N24', value: m.volume_params.neck },
-
-                { sheetName, cellAddress: 'N27', value: m.volume_params.high_hips },
-                { sheetName, cellAddress: 'N28', value: m.volume_params.low_hips },
-                { sheetName, cellAddress: 'N29', value: m.volume_params.thigh },
-                { sheetName, cellAddress: 'N30', value: m.front_params.crotch_length },
-                { sheetName, cellAddress: 'N31', value: m.front_params.outseam },
-                { sheetName, cellAddress: 'N32', value: m.front_params.outseam },
-                { sheetName, cellAddress: 'N33', value: m.volume_params.knee },
-                { sheetName, cellAddress: 'N34', value: m.volume_params.calf },
-
-                { sheetName, cellAddress: 'N37', value: m.volume_params.chest },
-                { sheetName, cellAddress: 'N38', value: m.volume_params.waist },
-                { sheetName, cellAddress: 'N39', value: m.front_params.jacket_length },
+                ...toFactoryCells(m, sheetName),
             ],
             metadata: {
                 orderId: id,

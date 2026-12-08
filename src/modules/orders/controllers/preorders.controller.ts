@@ -1,6 +1,5 @@
 import { RequestHandler } from 'express'
 
-import { HttpError } from '../../../utils/error'
 import { SuccessResponse } from '../../../utils/response'
 import { Preorder } from '../entities/preorder'
 import { PreorderService } from '../services/preorders.service'
@@ -31,19 +30,9 @@ export const measurePreorder: RequestHandler<{ id: string }, {}, MeasurePreorder
     next
 ) => {
     try {
-        const preorder = await service.findById(req.params.id)
-
-        const data = req.body
-        const updated = await service.update(preorder!, data)
-
-        const measured = await service.measure({
-            ...updated,
-            gender: updated.gender!,
-            height: updated.height!,
-            weight: updated.weight!,
-            frontImage: updated.frontImage!,
-            sideImage: updated.sideImage!,
-        })
+        const preorder = await service.findByIdOrFail(req.params.id)
+        const updated = await service.update(preorder, req.body)
+        const measured = await service.measure(updated)
 
         const payload: SuccessResponse<Preorder> = {
             data: measured,
@@ -51,9 +40,7 @@ export const measurePreorder: RequestHandler<{ id: string }, {}, MeasurePreorder
 
         res.status(200).json(payload)
         return
-    } catch (err: any) {
-        if (err.status === 422)
-            throw new HttpError(422, 'One or both of the taken photos could not be processed.')
+    } catch (err: unknown) {
         return next(err)
     }
 }
@@ -64,10 +51,8 @@ export const updatePreorder: RequestHandler<{ id: string }, {}, UpdatePreorderDT
     next
 ) => {
     try {
-        const preorder = await service.findById(req.params.id)
-
-        const data = req.body
-        const updated = await service.update(preorder!, data)
+        const preorder = await service.findByIdOrFail(req.params.id)
+        const updated = await service.update(preorder, req.body)
 
         const payload: SuccessResponse<Preorder> = {
             data: updated,

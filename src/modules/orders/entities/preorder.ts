@@ -8,7 +8,7 @@ import {
 } from 'typeorm'
 
 import { Item } from '../../items/entities/item'
-import { MeasurementData } from '../interfaces/measurement-data'
+import { MeasurementData, MeasurementEdit } from '../interfaces/measurement-data'
 
 @Entity({ name: 'preorders' })
 export class Preorder {
@@ -35,6 +35,14 @@ export class Preorder {
 
     @Column({ type: 'jsonb', name: 'measurement_data', nullable: true })
     measurementData?: MeasurementData
+
+    /** The 3DLOOK result exactly as returned. Never edited. */
+    @Column({ type: 'jsonb', name: 'raw_measurement_data', nullable: true })
+    rawMeasurementData?: MeasurementData | null
+
+    /** Every change a customer made to `measurementData` after the scan */
+    @Column({ type: 'jsonb', name: 'measurement_edits', nullable: true })
+    measurementEdits?: MeasurementEdit[] | null
 
     @ManyToMany(() => Item, (item) => item.preorders, {
         cascade: true,
